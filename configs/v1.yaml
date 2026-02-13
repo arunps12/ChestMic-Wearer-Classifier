@@ -2,7 +2,7 @@
 # Wearer vs Non-Wearer classifier — v1 configuration
 # ============================================================
 
-# ── Scratch storage (all heavy artifacts) ──
+# ── Scratch storage (all heavy artifacts) ── change as needed according to your local setup; ensure it has sufficient space and is accessible
 scratch_root: /scratch/users/arunps/wearer-nonwearer-v1
 version: v1
 
@@ -13,7 +13,7 @@ version: v1
 datasets:
   vaani:
     repo_id: "ARTPARK-IISc/Vaani"
-    config: "Andhra Pradesh"        # single district/config
+    config: "UttarPradesh_Lucknow"  # single district/config
     split: "train"
     streaming: true
     adult_male_count: 20000

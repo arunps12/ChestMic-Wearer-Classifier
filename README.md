@@ -17,7 +17,7 @@ cd ChestMic-Wearer-Classifier
 # 2. Install (requires uv — https://docs.astral.sh/uv/)
 bash scripts/sh/00_env_uv.sh   # or: uv sync
 
-# 3. Set your scratch directory (see "Configuring scratch storage" below)
+# 3. Set your directory (see "Configuring scratch storage" below) change as needed according to your local setup; ensure it has sufficient space and is accessible
 #    Edit configs/v1.yaml → scratch_root
 #    Edit dvc.yaml         → replace every /scratch/users/arunps/… path
 

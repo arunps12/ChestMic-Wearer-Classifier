@@ -8,6 +8,7 @@ Handles:
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,11 @@ def _deterministic_filename(source: str, idx: int, extra: str = "") -> str:
 
 
 def _set_hf_env(cfg: dict[str, Any]) -> None:
-    """Redirect HuggingFace caches to scratch."""
+    """Redirect HuggingFace caches to scratch and load .env if present."""
+    # Load .env file (for HF_TOKEN etc.) — won't override existing env vars
+    from dotenv import load_dotenv
+    load_dotenv()
+
     hf_cache = str(Path(cfg["scratch_root"]) / "hf_cache")
     os.environ.setdefault("HF_HOME", hf_cache)
     os.environ.setdefault("HF_DATASETS_CACHE", f"{hf_cache}/datasets")
@@ -42,11 +47,18 @@ def _set_hf_env(cfg: dict[str, Any]) -> None:
     log.info(f"HF_HOME set to {os.environ['HF_HOME']}")
 
 
+def _get_hf_token() -> str | None:
+    """Return HF_TOKEN from environment, or None."""
+    return os.environ.get("HF_TOKEN")
+
+
 # ── Vaani export ─────────────────────────────────────────────────────
 
 def _export_vaani(cfg: dict[str, Any]) -> list[dict]:
     """Stream Vaani dataset, filter by gender, export mono 16 kHz WAVs."""
-    from datasets import load_dataset
+    import io
+
+    from datasets import Audio, load_dataset
 
     vaani_cfg = cfg["datasets"]["vaani"]
     scratch = Path(cfg["scratch_root"])
@@ -84,13 +96,21 @@ def _export_vaani(cfg: dict[str, Any]) -> list[dict]:
             vaani_cfg.get("config"),
             split=vaani_cfg.get("split", "train"),
             streaming=True,
-            trust_remote_code=True,
+            token=_get_hf_token(),
         )
+        # Disable library audio decoding (avoids torchcodec dependency);
+        # we decode the raw bytes ourselves with soundfile.
+        ds = ds.cast_column("audio", Audio(decode=False))
 
         count = len(existing)
-        start_idx = count
+        skipped = 0             # track rows to skip (already exported)
+        gender_seen = 0         # total matching-gender rows seen so far
 
-        for row in tqdm(ds, desc=f"Vaani {label}", total=target_count):
+        if count > 0:
+            log.info(f"Resuming {label}: {count} already exported, fast-skipping...")
+
+        for row in tqdm(ds, desc=f"Vaani {label}", total=target_count,
+                        initial=count):
             if count >= target_count:
                 break
 
@@ -99,11 +119,27 @@ def _export_vaani(cfg: dict[str, Any]) -> list[dict]:
             if row_gender != gender:
                 continue
 
-            # Extract audio array
+            gender_seen += 1
+
+            # Fast-skip: if we already have this file, don't decode audio
+            if gender_seen <= count:
+                skipped += 1
+                continue
+
+            # Extract audio from raw bytes using soundfile
             audio_data = row.get("audio", {})
-            if isinstance(audio_data, dict):
-                array = np.array(audio_data.get("array", []), dtype=np.float32)
-                orig_sr = audio_data.get("sampling_rate", sr)
+            if not isinstance(audio_data, dict):
+                continue
+
+            raw_bytes = audio_data.get("bytes")
+            audio_path = audio_data.get("path")
+
+            if raw_bytes:
+                # Decode in-memory bytes
+                array, orig_sr = sf.read(io.BytesIO(raw_bytes), dtype="float32")
+            elif audio_path:
+                # Fallback: read from file path
+                array, orig_sr = sf.read(audio_path, dtype="float32")
             else:
                 continue
 
@@ -215,21 +251,20 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
         try:
             local_tar = hf_hub_download(
                 repo_id, tar_name, repo_type="dataset",
-                cache_dir=str(tmp_dir),
+                local_dir=str(tmp_dir),
+                local_dir_use_symlinks=False,
             )
-            dataset = wds.WebDataset(local_tar).decode("pil")
+            dataset = wds.WebDataset(local_tar).decode()
             for sample in dataset:
                 if child_count >= child_target:
                     break
-                # Check labels in json metadata
-                meta = {}
-                for key in ["json", "cls"]:
-                    if key in sample:
-                        if isinstance(sample[key], dict):
-                            meta = sample[key]
-                        break
 
-                labels_raw = meta.get("labels", meta.get("tags", []))
+                # Extract metadata — after .decode(), sample["json"] is already a dict
+                meta = sample.get("json", {})
+                if isinstance(meta, (str, bytes)):
+                    meta = json.loads(meta)
+
+                labels_raw = meta.get("label", [])
                 if isinstance(labels_raw, str):
                     labels_raw = [labels_raw]
 
@@ -237,27 +272,27 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 if not any(cl in lab for cl in child_labels for lab in labels_raw):
                     continue
 
-                # Get audio bytes
-                audio_bytes = None
-                for akey in ["flac", "wav", "mp3", "ogg"]:
-                    if akey in sample:
-                        audio_bytes = sample[akey]
-                        break
-
-                if audio_bytes is None:
+                # Get audio — after .decode(), sample["wav"] is raw audio bytes
+                audio_data = sample.get("wav")
+                if audio_data is None:
                     continue
 
-                # Write temp and reload at target sr
-                import tempfile
-                with tempfile.NamedTemporaryFile(suffix=".flac", delete=False) as tmp:
-                    if isinstance(audio_bytes, bytes):
-                        tmp.write(audio_bytes)
-                    else:
-                        continue
-                    tmp_path = tmp.name
-
                 try:
-                    y, _ = load_audio(tmp_path, sr=sr, mono=True)
+                    if isinstance(audio_data, bytes):
+                        y, orig_sr = sf.read(io.BytesIO(audio_data))
+                    else:
+                        # numpy array from wds decode
+                        y = np.asarray(audio_data)
+                        orig_sr = sr
+
+                    # Resample if needed
+                    if orig_sr != sr:
+                        import librosa
+                        y = librosa.resample(y, orig_sr=orig_sr, target_sr=sr)
+
+                    if y.ndim > 1:
+                        y = y.mean(axis=1)
+
                     fname = _deterministic_filename("audioset_child", child_count, "child")
                     out_path = child_dir / fname
                     save_audio(out_path, y, sr)
@@ -269,11 +304,12 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                         "meta": {"original_labels": labels_raw},
                     })
                     child_count += 1
-                finally:
-                    Path(tmp_path).unlink(missing_ok=True)
+                except Exception as e:
+                    log.debug(f"Skipping child sample: {e}")
+                    continue
 
         except Exception as e:
-            log.warning(f"Error processing {tar_name}: {e}")
+            log.warning(f"Error processing {tar_name}: {type(e).__name__}: {e}")
             continue
 
     log.info(f"Exported {child_count} child clips")
@@ -292,20 +328,20 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
         try:
             local_tar = hf_hub_download(
                 repo_id, tar_name, repo_type="dataset",
-                cache_dir=str(tmp_dir),
+                local_dir=str(tmp_dir),
+                local_dir_use_symlinks=False,
             )
-            dataset = wds.WebDataset(local_tar).decode("pil")
+            dataset = wds.WebDataset(local_tar).decode()
             for sample in dataset:
                 if bg_count >= bg_target:
                     break
-                meta = {}
-                for key in ["json", "cls"]:
-                    if key in sample:
-                        if isinstance(sample[key], dict):
-                            meta = sample[key]
-                        break
 
-                labels_raw = meta.get("labels", meta.get("tags", []))
+                # Extract metadata — after .decode(), sample["json"] is already a dict
+                meta = sample.get("json", {})
+                if isinstance(meta, (str, bytes)):
+                    meta = json.loads(meta)
+
+                labels_raw = meta.get("label", [])
                 if isinstance(labels_raw, str):
                     labels_raw = [labels_raw]
 
@@ -313,25 +349,25 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 if any(ex in lab for ex in bg_exclude for lab in labels_raw):
                     continue
 
-                audio_bytes = None
-                for akey in ["flac", "wav", "mp3", "ogg"]:
-                    if akey in sample:
-                        audio_bytes = sample[akey]
-                        break
-
-                if audio_bytes is None:
+                # Get audio
+                audio_data = sample.get("wav")
+                if audio_data is None:
                     continue
 
-                import tempfile
-                with tempfile.NamedTemporaryFile(suffix=".flac", delete=False) as tmp:
-                    if isinstance(audio_bytes, bytes):
-                        tmp.write(audio_bytes)
-                    else:
-                        continue
-                    tmp_path = tmp.name
-
                 try:
-                    y, _ = load_audio(tmp_path, sr=sr, mono=True)
+                    if isinstance(audio_data, bytes):
+                        y, orig_sr = sf.read(io.BytesIO(audio_data))
+                    else:
+                        y = np.asarray(audio_data)
+                        orig_sr = sr
+
+                    if orig_sr != sr:
+                        import librosa
+                        y = librosa.resample(y, orig_sr=orig_sr, target_sr=sr)
+
+                    if y.ndim > 1:
+                        y = y.mean(axis=1)
+
                     fname = _deterministic_filename("audioset_bg", bg_count, "background")
                     out_path = bg_dir / fname
                     save_audio(out_path, y, sr)
@@ -343,11 +379,12 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                         "meta": {"original_labels": labels_raw},
                     })
                     bg_count += 1
-                finally:
-                    Path(tmp_path).unlink(missing_ok=True)
+                except Exception as e:
+                    log.debug(f"Skipping background sample: {e}")
+                    continue
 
         except Exception as e:
-            log.warning(f"Error processing {tar_name}: {e}")
+            log.warning(f"Error processing {tar_name}: {type(e).__name__}: {e}")
             continue
 
     log.info(f"Exported {bg_count} background clips")
