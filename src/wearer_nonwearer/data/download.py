@@ -239,7 +239,7 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
     log.info("Processing AudioSet child shards...")
     child_prefix = audioset_cfg["child_shards_prefix"]
     try:
-        child_files = api.list_repo_files(repo_id, repo_type="dataset")
+        child_files = api.list_repo_files(repo_id, repo_type="dataset", token=_get_hf_token())
         child_tars = sorted([f for f in child_files if f.startswith(child_prefix) and f.endswith(".tar")])
     except Exception as e:
         log.warning(f"Could not list repo files: {e}")
@@ -253,16 +253,24 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 repo_id, tar_name, repo_type="dataset",
                 local_dir=str(tmp_dir),
                 local_dir_use_symlinks=False,
+                token=_get_hf_token(),
             )
-            dataset = wds.WebDataset(local_tar).decode()
+            dataset = wds.WebDataset(str(local_tar))
+            shard_logged = False
             for sample in dataset:
                 if child_count >= child_target:
                     break
 
-                # Extract metadata — after .decode(), sample["json"] is already a dict
-                meta = sample.get("json", {})
-                if isinstance(meta, (str, bytes)):
-                    meta = json.loads(meta)
+                if not shard_logged:
+                    log.debug(f"Child shard {tar_name} keys: "
+                              f"{[k for k in sample if not k.startswith('__')]}")
+                    shard_logged = True
+
+                # Parse JSON metadata from raw bytes
+                raw_json = sample.get("json")
+                if raw_json is None:
+                    continue
+                meta = json.loads(raw_json) if isinstance(raw_json, (bytes, str)) else raw_json
 
                 labels_raw = meta.get("label", [])
                 if isinstance(labels_raw, str):
@@ -272,20 +280,19 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 if not any(cl in lab for cl in child_labels for lab in labels_raw):
                     continue
 
-                # Get audio — after .decode(), sample["wav"] is raw audio bytes
-                audio_data = sample.get("wav")
-                if audio_data is None:
+                # Find audio bytes — check common audio extensions
+                audio_bytes = None
+                for akey in ("wav", "flac", "mp3", "ogg"):
+                    if akey in sample and isinstance(sample[akey], bytes):
+                        audio_bytes = sample[akey]
+                        break
+
+                if audio_bytes is None:
                     continue
 
                 try:
-                    if isinstance(audio_data, bytes):
-                        y, orig_sr = sf.read(io.BytesIO(audio_data))
-                    else:
-                        # numpy array from wds decode
-                        y = np.asarray(audio_data)
-                        orig_sr = sr
+                    y, orig_sr = sf.read(io.BytesIO(audio_bytes))
 
-                    # Resample if needed
                     if orig_sr != sr:
                         import librosa
                         y = librosa.resample(y, orig_sr=orig_sr, target_sr=sr)
@@ -309,7 +316,8 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                     continue
 
         except Exception as e:
-            log.warning(f"Error processing {tar_name}: {type(e).__name__}: {e}")
+            log.error(f"Error processing child shard {tar_name}: "
+                      f"{type(e).__name__}: {e}", exc_info=True)
             continue
 
     log.info(f"Exported {child_count} child clips")
@@ -330,16 +338,24 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 repo_id, tar_name, repo_type="dataset",
                 local_dir=str(tmp_dir),
                 local_dir_use_symlinks=False,
+                token=_get_hf_token(),
             )
-            dataset = wds.WebDataset(local_tar).decode()
+            dataset = wds.WebDataset(str(local_tar))
+            shard_logged = False
             for sample in dataset:
                 if bg_count >= bg_target:
                     break
 
-                # Extract metadata — after .decode(), sample["json"] is already a dict
-                meta = sample.get("json", {})
-                if isinstance(meta, (str, bytes)):
-                    meta = json.loads(meta)
+                if not shard_logged:
+                    log.debug(f"BG shard {tar_name} keys: "
+                              f"{[k for k in sample if not k.startswith('__')]}")
+                    shard_logged = True
+
+                # Parse JSON metadata from raw bytes
+                raw_json = sample.get("json")
+                if raw_json is None:
+                    continue
+                meta = json.loads(raw_json) if isinstance(raw_json, (bytes, str)) else raw_json
 
                 labels_raw = meta.get("label", [])
                 if isinstance(labels_raw, str):
@@ -349,17 +365,18 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                 if any(ex in lab for ex in bg_exclude for lab in labels_raw):
                     continue
 
-                # Get audio
-                audio_data = sample.get("wav")
-                if audio_data is None:
+                # Find audio bytes — check common audio extensions
+                audio_bytes = None
+                for akey in ("wav", "flac", "mp3", "ogg"):
+                    if akey in sample and isinstance(sample[akey], bytes):
+                        audio_bytes = sample[akey]
+                        break
+
+                if audio_bytes is None:
                     continue
 
                 try:
-                    if isinstance(audio_data, bytes):
-                        y, orig_sr = sf.read(io.BytesIO(audio_data))
-                    else:
-                        y = np.asarray(audio_data)
-                        orig_sr = sr
+                    y, orig_sr = sf.read(io.BytesIO(audio_bytes))
 
                     if orig_sr != sr:
                         import librosa
@@ -384,7 +401,8 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
                     continue
 
         except Exception as e:
-            log.warning(f"Error processing {tar_name}: {type(e).__name__}: {e}")
+            log.error(f"Error processing bg shard {tar_name}: "
+                      f"{type(e).__name__}: {e}", exc_info=True)
             continue
 
     log.info(f"Exported {bg_count} background clips")

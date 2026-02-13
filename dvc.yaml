@@ -19,6 +19,10 @@ stages:
     deps:
       - src/wearer_nonwearer/data/manifest.py
       - configs/v1.yaml
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_male
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_female
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/child
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/background
     outs:
       - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/master_manifest_v1.jsonl:
           cache: false
