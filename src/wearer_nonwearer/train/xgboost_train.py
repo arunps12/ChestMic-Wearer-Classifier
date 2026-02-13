@@ -39,11 +39,8 @@ def train_xgboost(cfg: dict[str, Any]) -> Path:
     # Resolve tree_method for GPU
     tree_method = xgb_cfg.get("tree_method", "auto")
     if tree_method == "auto":
-        try:
-            import torch
-            tree_method = "gpu_hist" if torch.cuda.is_available() else "hist"
-        except ImportError:
-            tree_method = "hist"
+        import shutil
+        tree_method = "gpu_hist" if shutil.which("nvidia-smi") is not None else "hist"
 
     params = {
         "objective": xgb_cfg["objective"],

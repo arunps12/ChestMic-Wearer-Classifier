@@ -53,9 +53,6 @@ def get_device(cfg: dict[str, Any], cli_override: str | None = None) -> str:
     """Resolve device: auto | cpu | cuda. Falls back to cpu if CUDA unavailable."""
     choice = cli_override or cfg.get("device", "auto")
     if choice == "auto":
-        try:
-            import torch
-            return "cuda" if torch.cuda.is_available() else "cpu"
-        except ImportError:
-            return "cpu"
+        import shutil
+        return "cuda" if shutil.which("nvidia-smi") is not None else "cpu"
     return choice

@@ -1,0 +1,68 @@
+stages:
+  download-export:
+    cmd: uv run wnw download-export --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/data/download.py
+      - configs/v1.yaml
+    outs:
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_male:
+          cache: false
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_female:
+          cache: false
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/child:
+          cache: false
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/background:
+          cache: false
+
+  build-master-manifest:
+    cmd: uv run wnw build-master-manifest --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/data/manifest.py
+      - configs/v1.yaml
+    outs:
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/master_manifest_v1.jsonl:
+          cache: false
+
+  simulate:
+    cmd: uv run wnw simulate --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/sim/simulate.py
+      - src/wearer_nonwearer/sim/transforms.py
+      - configs/v1.yaml
+      - /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/master_manifest_v1.jsonl
+    outs:
+      - /scratch/users/arunps/wearer-nonwearer-v1/manifests/wearer_manifest_v1.jsonl:
+          cache: false
+      - /scratch/users/arunps/wearer-nonwearer-v1/manifests/splits:
+          cache: false
+
+  extract-features:
+    cmd: uv run wnw extract-features --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/features/extract.py
+      - configs/v1.yaml
+      - /scratch/users/arunps/wearer-nonwearer-v1/manifests/splits
+    outs:
+      - /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1:
+          cache: false
+
+  train-xgb:
+    cmd: uv run wnw train-xgb --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/train/xgboost_train.py
+      - configs/v1.yaml
+      - /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1
+    outs:
+      - /scratch/users/arunps/wearer-nonwearer-v1/models/xgb_wearer_v1.json:
+          cache: false
+
+  eval:
+    cmd: uv run wnw eval --config configs/v1.yaml
+    deps:
+      - src/wearer_nonwearer/train/evaluate.py
+      - configs/v1.yaml
+      - /scratch/users/arunps/wearer-nonwearer-v1/models/xgb_wearer_v1.json
+      - /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1
+    metrics:
+      - /scratch/users/arunps/wearer-nonwearer-v1/reports/eval/eval_test_v1.json:
+          cache: false

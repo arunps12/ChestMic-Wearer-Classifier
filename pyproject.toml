@@ -20,6 +20,7 @@ dependencies = [
     "click>=8.1",
     "python-dotenv>=1.0",
     "webdataset>=0.2",
+    "dvc>=3.50",
 ]
 
 [project.optional-dependencies]
@@ -27,6 +28,7 @@ dev = [
     "pytest>=7.0",
     "ruff>=0.4",
     "mypy>=1.8",
+    "dvc[s3]>=3.50",
 ]
 
 [project.scripts]
