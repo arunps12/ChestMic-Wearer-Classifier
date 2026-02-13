@@ -17,7 +17,11 @@ cd ChestMic-Wearer-Classifier
 # 2. Install (requires uv — https://docs.astral.sh/uv/)
 bash scripts/sh/00_env_uv.sh   # or: uv sync
 
-# 3. Verify
+# 3. Set your scratch directory (see "Configuring scratch storage" below)
+#    Edit configs/v1.yaml → scratch_root
+#    Edit dvc.yaml         → replace every /scratch/users/arunps/… path
+
+# 4. Verify
 uv run wnw --help
 ```
 
@@ -105,11 +109,63 @@ wnw infer                  Phase 6 — diarization → wearer selection (--diari
 | What | Where |
 |---|---|
 | Code, configs, manifests, docs | Git repo |
-| Audio, features, models, reports | `/scratch/` (never committed) |
-| HuggingFace cache | `/scratch/` via `HF_HOME` (never `$HOME`) |
+| Audio, features, models, reports | `scratch_root` directory (never committed) |
+| HuggingFace cache | `scratch_root` via `HF_HOME` (never `$HOME`) |
 
-All heavy artifacts live under `scratch_root` defined in `configs/v1.yaml`.  
+All heavy artifacts (WAVs, `.npy` features, trained models, evaluation reports)
+live under `scratch_root` defined in `configs/v1.yaml`.  
 The `.gitignore` blocks `*.wav`, `*.npy`, `*.pt`, model files, etc.
+
+---
+
+## Configuring scratch storage
+
+> **⚠️ Important for reproducibility**  
+> The default `scratch_root` is set to `/scratch/users/arunps/wearer-nonwearer-v1`,
+> which is specific to the UiO ML node where this project was developed.  
+> **If you are running on a different machine you MUST change this path** to a
+> location with enough free disk space (~50 GB recommended).
+
+You need to update the scratch path in **two places**:
+
+### 1. `configs/v1.yaml`
+
+Open `configs/v1.yaml` and change `scratch_root`:
+
+```yaml
+# Before (UiO ML node default)
+scratch_root: /scratch/users/arunps/wearer-nonwearer-v1
+
+# After (your machine — pick any directory with enough space)
+scratch_root: /data/myuser/wearer-nonwearer-v1      # Linux example
+scratch_root: /tmp/wearer-nonwearer-v1               # quick local test
+scratch_root: D:/ml-scratch/wearer-nonwearer-v1      # Windows example
+```
+
+The CLI reads `scratch_root` from this config and builds all sub-paths
+automatically (`data_hf/`, `manifests/`, `features/`, `models/`, `reports/`).
+
+You can also override it at runtime without editing the file:
+
+```bash
+SCRATCH_ROOT=/my/path uv run wnw download-export
+```
+
+### 2. `dvc.yaml`
+
+The DVC pipeline file contains **absolute scratch paths** in its `outs:` and
+`deps:` fields. Find-and-replace the base path:
+
+```bash
+# One-liner to update all occurrences (Linux / macOS)
+sed -i 's|/scratch/users/arunps/wearer-nonwearer-v1|/data/myuser/wearer-nonwearer-v1|g' dvc.yaml
+```
+
+Or open `dvc.yaml` and replace every occurrence of
+`/scratch/users/arunps/wearer-nonwearer-v1` with your chosen path.
+
+> **Tip:** After changing the path, verify with `uv run dvc dag` — the DAG
+> should render the same 6-stage pipeline regardless of the scratch location.
 
 ---
 
@@ -117,15 +173,13 @@ The `.gitignore` blocks `*.wav`, `*.npy`, `*.pt`, model files, etc.
 
 All parameters are in `configs/v1.yaml`:
 
-- **scratch\_root** — base path for all heavy artifacts
+- **scratch\_root** — base path for all heavy artifacts (**change this first — see above**)
 - **datasets** — HuggingFace repo IDs, sample counts, streaming config
 - **audio** — sample rate (16 kHz), mono, clip duration
 - **simulation** — SNR ranges, LPF cutoffs, reverb params (wearer vs non\_wearer)
 - **features** — n\_mels=80, n\_fft, hop\_length, fmin/fmax
 - **training** — split ratios, XGBoost hyperparams
 - **inference** — threshold, min speech duration
-
-Override `scratch_root` via env: `SCRATCH_ROOT=/my/path uv run wnw ...`
 
 ---
 
