@@ -1,3 +1,25 @@
+# ── Audio / heavy artifacts (NEVER commit) ──
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.tar
+*.tar.gz
+*.npy
+*.npz
+*.pt
+*.ckpt
+*.bin
+*.safetensors
+/data/
+/exports/
+/features/
+/models/
+/raw_downloads/
+
+# ── HuggingFace cache ──
+.cache/huggingface/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

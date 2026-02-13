@@ -1,0 +1,110 @@
+# ============================================================
+# Wearer vs Non-Wearer classifier — v1 configuration
+# ============================================================
+
+# ── Scratch storage (all heavy artifacts) ──
+scratch_root: /scratch/users/arunps/wearer-nonwearer-v1
+version: v1
+
+# ── HuggingFace environment (documented; set via env vars) ──
+# HF_HOME, HF_DATASETS_CACHE, TRANSFORMERS_CACHE → see .env.example
+
+# ── Dataset sources ──
+datasets:
+  vaani:
+    repo_id: "ARTPARK-IISc/Vaani"
+    config: "Andhra Pradesh"        # single district/config
+    split: "train"
+    streaming: true
+    adult_male_count: 20000
+    adult_female_count: 20000
+    sr: 16000
+    mono: true
+
+  audioset:
+    repo_id: "confit/audioset-16khz-wds"
+    child_shards_prefix: "2m/train"
+    background_shards_prefix: "20k/train"
+    child_target_count: 15000
+    background_target_count: 15000
+    child_labels:
+      - "Child speech, kid speaking"
+      - "Baby cry, infant cry"
+      - "Babbling"
+      - "Baby laughter"
+    background_exclude_labels:
+      - "Speech"
+      - "Talking"
+      - "Singing"
+      - "Voice"
+      - "Baby cry, infant cry"
+      - "Child speech, kid speaking"
+      - "Babbling"
+      - "Baby laughter"
+      - "Crying, sobbing"
+      - "Whispering"
+    sr: 16000
+    mono: true
+
+# ── Audio preprocessing ──
+audio:
+  sr: 16000
+  mono: true
+  clip_duration_sec: 4.0      # target clip length for simulation
+  min_duration_sec: 1.0       # discard clips shorter than this
+
+# ── Simulation parameters (Phase 3) ──
+simulation:
+  seed: 42
+  rms_target_dbfs: -20.0
+
+  wearer:
+    snr_range: [20, 35]           # dB
+    lpf_cutoff_range: [8000, 12000]  # Hz (mild or none)
+    lpf_probability: 0.5         # probability of applying LPF
+    reverb_probability: 0.2
+    reverb_wet_range: [0.01, 0.05]
+
+  non_wearer:
+    snr_range: [0, 20]            # dB
+    lpf_cutoff_range: [3000, 8000]   # Hz (stronger)
+    lpf_probability: 0.9
+    reverb_probability: 0.4
+    reverb_wet_range: [0.05, 0.15]
+
+  samples_per_class: 20000        # total synthetic samples per class
+
+# ── Feature extraction (Phase 4) ──
+features:
+  n_mels: 80
+  n_fft: 2048
+  hop_length: 512
+  win_length: 2048
+  fmin: 0
+  fmax: 8000
+
+# ── Training (Phase 5) ──
+training:
+  split_ratios:
+    train: 0.8
+    val: 0.1
+    test: 0.1
+  seed: 42
+  xgb_params:
+    objective: "binary:logistic"
+    eval_metric: "logloss"
+    max_depth: 6
+    learning_rate: 0.1
+    n_estimators: 300
+    subsample: 0.8
+    colsample_bytree: 0.8
+    random_state: 42
+    tree_method: "auto"          # uses gpu_hist if CUDA available
+
+# ── Inference (Phase 6) ──
+inference:
+  min_speech_duration_sec: 30.0  # minimum total speech for wearer candidate
+  threshold: 0.5                 # p(wearer) decision threshold
+
+# ── Device handling ──
+device: auto   # auto | cpu | cuda
