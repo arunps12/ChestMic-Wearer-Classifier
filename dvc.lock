@@ -128,3 +128,50 @@ stages:
       md5: dbea8fe4187c2921288853fa47de5738.dir
       size: 25760768
       nfiles: 6
+  train-xgb:
+    cmd: uv run wnw train-xgb --config configs/v1.yaml
+    deps:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1
+      hash: md5
+      md5: dbea8fe4187c2921288853fa47de5738.dir
+      size: 25760768
+      nfiles: 6
+    - path: configs/v1.yaml
+      hash: md5
+      md5: d996c36e86e50c7435614bdbbfd0df6d
+      size: 3008
+    - path: src/wearer_nonwearer/train/xgboost_train.py
+      hash: md5
+      md5: 6d86d6362189bc476cc1fe114412cbce
+      size: 2378
+    outs:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/models/xgb_wearer_v1.json
+      hash: md5
+      md5: 79d844e9832b033442d8b0e3524ba55a
+      size: 1872516
+  eval:
+    cmd: uv run wnw eval --config configs/v1.yaml
+    deps:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1
+      hash: md5
+      md5: dbea8fe4187c2921288853fa47de5738.dir
+      size: 25760768
+      nfiles: 6
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/models/xgb_wearer_v1.json
+      hash: md5
+      md5: 79d844e9832b033442d8b0e3524ba55a
+      size: 1872516
+    - path: configs/v1.yaml
+      hash: md5
+      md5: d996c36e86e50c7435614bdbbfd0df6d
+      size: 3008
+    - path: src/wearer_nonwearer/train/evaluate.py
+      hash: md5
+      md5: ea34c6ceb6036f07c939e6e507720c17
+      size: 2549
+    outs:
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/reports/eval/eval_test_v1.json
+      hash: md5
+      md5: ea35e5285e7e9d499da9fe116a6c423d
+      size: 995
