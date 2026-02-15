@@ -33,6 +33,25 @@ def _deterministic_filename(source: str, idx: int, extra: str = "") -> str:
     return f"{source}_{idx:06d}_{h}.wav"
 
 
+def _cleanup_shard(local_tar: str | Path | None, tmp_dir: Path) -> None:
+    """Delete a downloaded tar shard and its HF cache artefacts.
+
+    Called after each shard is processed to avoid filling the disk — the
+    564 child shards alone consume ~640 GB.
+    """
+    if local_tar is not None:
+        try:
+            Path(local_tar).unlink(missing_ok=True)
+        except OSError:
+            pass
+    # Also prune the HF download cache (.cache/huggingface/download/) that
+    # accumulates .lock / .incomplete files.
+    hf_dl_cache = tmp_dir / ".cache" / "huggingface" / "download"
+    if hf_dl_cache.is_dir():
+        import shutil
+        shutil.rmtree(hf_dl_cache, ignore_errors=True)
+
+
 def _set_hf_env(cfg: dict[str, Any]) -> None:
     """Redirect HuggingFace caches to scratch and load .env if present."""
     # Load .env file (for HF_TOKEN etc.) — won't override existing env vars
@@ -248,6 +267,7 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
     for tar_name in tqdm(child_tars, desc="Child shards"):
         if child_count >= child_target:
             break
+        local_tar = None
         try:
             local_tar = hf_hub_download(
                 repo_id, tar_name, repo_type="dataset",
@@ -319,6 +339,9 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
             log.error(f"Error processing child shard {tar_name}: "
                       f"{type(e).__name__}: {e}", exc_info=True)
             continue
+        finally:
+            # Delete the downloaded tar to avoid filling the disk
+            _cleanup_shard(local_tar, tmp_dir)
 
     log.info(f"Exported {child_count} child clips")
 
@@ -333,6 +356,7 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
     for tar_name in tqdm(bg_tars, desc="Background shards"):
         if bg_count >= bg_target:
             break
+        local_tar = None
         try:
             local_tar = hf_hub_download(
                 repo_id, tar_name, repo_type="dataset",
@@ -404,6 +428,8 @@ def _export_audioset(cfg: dict[str, Any]) -> list[dict]:
             log.error(f"Error processing bg shard {tar_name}: "
                       f"{type(e).__name__}: {e}", exc_info=True)
             continue
+        finally:
+            _cleanup_shard(local_tar, tmp_dir)
 
     log.info(f"Exported {bg_count} background clips")
     return manifests
