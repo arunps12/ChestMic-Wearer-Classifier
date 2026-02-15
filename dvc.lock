@@ -9,8 +9,8 @@ stages:
       size: 3008
     - path: src/wearer_nonwearer/data/download.py
       hash: md5
-      md5: 1427c81005740a3037dd381c02284c40
-      size: 15489
+      md5: 4e4de4a7725f094df175b4acccf77407
+      size: 16429
     outs:
     - path: 
         /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_female
@@ -27,11 +27,104 @@ stages:
     - path: 
         /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/background
       hash: md5
-      md5: d751713988987e9331980363e24189ce.dir
-      size: 0
-      nfiles: 0
+      md5: 780ac620d2395f3d9d109ed6100c0c79.dir
+      size: 4637271554
+      nfiles: 14649
     - path: /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/child
       hash: md5
-      md5: e591882834025bfb1aabff448ae55207.dir
-      size: 428941466
-      nfiles: 1349
+      md5: 5a8341e1304a5bfdc668c9f7e3b65051.dir
+      size: 4251988932
+      nfiles: 13384
+  build-master-manifest:
+    cmd: uv run wnw build-master-manifest --config configs/v1.yaml
+    deps:
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_female
+      hash: md5
+      md5: e2f4ab0504cc4df5923eb2119acf8f3b.dir
+      size: 2666169240
+      nfiles: 20000
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/adult_male
+      hash: md5
+      md5: 22cec5c1ce69763a29e368196fe51ad3.dir
+      size: 2602623020
+      nfiles: 20000
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/background
+      hash: md5
+      md5: 780ac620d2395f3d9d109ed6100c0c79.dir
+      size: 4637271554
+      nfiles: 14649
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/child
+      hash: md5
+      md5: 5a8341e1304a5bfdc668c9f7e3b65051.dir
+      size: 4251988932
+      nfiles: 13384
+    - path: configs/v1.yaml
+      hash: md5
+      md5: d996c36e86e50c7435614bdbbfd0df6d
+      size: 3008
+    - path: src/wearer_nonwearer/data/manifest.py
+      hash: md5
+      md5: 4b04e0f919db97c637229ecc8ee213ed
+      size: 3006
+    outs:
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/master_manifest_v1.jsonl
+      hash: md5
+      md5: 884ffa6de80ae4ec4932496cac2b8fef
+      size: 13232912
+  simulate:
+    cmd: uv run wnw simulate --config configs/v1.yaml
+    deps:
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/data_hf/export/v1/master_manifest_v1.jsonl
+      hash: md5
+      md5: 884ffa6de80ae4ec4932496cac2b8fef
+      size: 13232912
+    - path: configs/v1.yaml
+      hash: md5
+      md5: d996c36e86e50c7435614bdbbfd0df6d
+      size: 3008
+    - path: src/wearer_nonwearer/sim/simulate.py
+      hash: md5
+      md5: 6bc458d8b8854eb6269d6e6dbbae6953
+      size: 9449
+    - path: src/wearer_nonwearer/sim/transforms.py
+      hash: md5
+      md5: df06ed0dde16d0948fed1cfdded29217
+      size: 3963
+    outs:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/manifests/splits
+      hash: md5
+      md5: 4ac1a17b048e32cb12018866aad09cc5.dir
+      size: 12729740
+      nfiles: 3
+    - path: 
+        /scratch/users/arunps/wearer-nonwearer-v1/manifests/wearer_manifest_v1.jsonl
+      hash: md5
+      md5: 75a8bec4b206883fb13df6770dc85fb9
+      size: 12729740
+  extract-features:
+    cmd: uv run wnw extract-features --config configs/v1.yaml
+    deps:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/manifests/splits
+      hash: md5
+      md5: 4ac1a17b048e32cb12018866aad09cc5.dir
+      size: 12729740
+      nfiles: 3
+    - path: configs/v1.yaml
+      hash: md5
+      md5: d996c36e86e50c7435614bdbbfd0df6d
+      size: 3008
+    - path: src/wearer_nonwearer/features/extract.py
+      hash: md5
+      md5: 09e27a61176c3e4cc081aefd45f968ed
+      size: 4272
+    outs:
+    - path: /scratch/users/arunps/wearer-nonwearer-v1/features/xgb_features_v1
+      hash: md5
+      md5: dbea8fe4187c2921288853fa47de5738.dir
+      size: 25760768
+      nfiles: 6

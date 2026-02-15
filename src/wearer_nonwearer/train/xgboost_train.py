@@ -36,11 +36,14 @@ def train_xgboost(cfg: dict[str, Any]) -> Path:
 
     xgb_cfg = cfg["training"]["xgb_params"]
 
-    # Resolve tree_method for GPU
+    # Resolve tree_method and device for GPU
     tree_method = xgb_cfg.get("tree_method", "auto")
+    device = "cpu"
     if tree_method == "auto":
         import shutil
-        tree_method = "gpu_hist" if shutil.which("nvidia-smi") is not None else "hist"
+        tree_method = "hist"
+        if shutil.which("nvidia-smi") is not None:
+            device = "cuda"
 
     params = {
         "objective": xgb_cfg["objective"],
@@ -52,6 +55,7 @@ def train_xgboost(cfg: dict[str, Any]) -> Path:
         "colsample_bytree": xgb_cfg["colsample_bytree"],
         "random_state": xgb_cfg["random_state"],
         "tree_method": tree_method,
+        "device": device,
         "verbosity": 1,
     }
 
